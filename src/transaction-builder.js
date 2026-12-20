@@ -79,6 +79,15 @@ class TransactionBuilder {
    *  transactionBuilder.addOutput('bitcoincash:qpuax2tarq33f86wccwlx8ge7tad2wgvqgjqlwshpw', sendAmount);
    */
   addOutput (scriptPubKey, amount) {
+    // P2SH32 cash addresses have a 32-byte hash and can not be converted to a
+    // legacy address. Build the P2SH32 locking script directly before trying
+    // the legacy address path.
+    const p2sh32Script = TransactionBuilder.p2sh32OutputScript(scriptPubKey)
+    if (p2sh32Script) {
+      this.transaction.addOutput(p2sh32Script, amount)
+      return
+    }
+
     try {
       this.transaction.addOutput(
         TransactionBuilder._address.toLegacyAddress(scriptPubKey),
@@ -87,6 +96,27 @@ class TransactionBuilder {
     } catch (error) {
       this.transaction.addOutput(scriptPubKey, amount)
     }
+  }
+
+  // Build the P2SH32 locking script for a P2SH32 cash address, or return null
+  // if the input is not a P2SH32 cash address.
+  // Locking bytecode: OP_HASH256 <32-byte hash256> OP_EQUAL -> aa20<hash>87
+  static p2sh32OutputScript (address) {
+    if (typeof address !== 'string') return null
+    if (
+      !TransactionBuilder._address ||
+      !TransactionBuilder._address.isP2SH32Address(address)
+    ) {
+      return null
+    }
+
+    const { hash } = TransactionBuilder._address._decodeCashAddress(address)
+
+    return Buffer.concat([
+      Buffer.from([0xaa, 0x20]),
+      Buffer.from(hash),
+      Buffer.from([0x87])
+    ])
   }
 
   /**

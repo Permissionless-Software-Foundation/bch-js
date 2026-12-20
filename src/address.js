@@ -42,6 +42,29 @@ class Address {
    * bchjs.Address.toLegacyAddress('qph2v4mkxjgdqgmlyjx6njmey0ftrxlnggt9t0a6zy')
    * // mqc1tmwY2368LLGktnePzEyPAsgADxbksi
    */
+  // P2SH32 support: detect a P2SH32 cash address. A P2SH32 address has a
+  // 32-byte hash (cashaddr version byte 11: type P2SH bits 0b001 = 8, hash
+  // size bits 0b011 = 3) and commit to it with OP_HASH256, so it can not be
+  // represented in legacy base58.
+  isP2SH32Address (address) {
+    if (typeof address !== 'string') return false
+
+    let decoded
+    try {
+      decoded = this._decodeCashAddress(address)
+    } catch (error) {
+      return false
+    }
+
+    // Restrict to BCH prefixes; the cashaddr decoder also decodes eCash
+    // (XEC) addresses and those are out of scope for this library.
+    if (!['bitcoincash', 'bchtest', 'bchreg'].includes(decoded.prefix)) {
+      return false
+    }
+
+    return decoded.type === 'P2SH' && decoded.hash.length === 32
+  }
+
   // Translate address from any address format into a specific format.
   toLegacyAddress (address) {
     const { prefix, type, hash } = this._decode(address)
